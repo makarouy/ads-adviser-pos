@@ -1282,4 +1282,71 @@ grant execute on function public.payway_new(uuid,uuid,numeric,boolean,text),publ
 grant execute on function public.payway_link(text,text,boolean),public.payway_link_tx(text,text),public.payway_refund_end(uuid,text) to service_role;
 revoke all on function public.payway_settle(text,text,numeric,numeric,text,text,boolean) from public,anon,authenticated;
 grant execute on function public.payway_settle(text,text,numeric,numeric,text,text,boolean) to service_role;
+
+-- ---------- 10.8 ផេកទិញពី Partner ----------
+-- page_rate = តម្លៃក្នុង 1,000 អ្នកតាមដាន។ stock_costs.partner_id = ទិញពីអ្នកណា, pay_id = បានបង់គាត់ហើយ
+alter table public.partners add column if not exists page_rate numeric(12,2) not null default 0;
+do $$begin alter table public.partners add constraint partners_rate check(page_rate>=0); exception when duplicate_object then null; end$$;
+grant insert(page_rate),update(page_rate) on public.partners to authenticated;
+alter table public.stock_costs add column if not exists partner_id uuid references public.partners(id) on delete restrict;
+alter table public.stock_costs add column if not exists pay_id uuid references public.partner_pay(id) on delete set null;
+create index if not exists stock_costs_partner_i on public.stock_costs(partner_id) where partner_id is not null;
+create index if not exists stock_costs_pay_i on public.stock_costs(pay_id) where pay_id is not null;
+create or replace function app.stock_cost_guard() returns trigger language plpgsql set search_path='' as $$
+begin
+  if tg_op='DELETE' then
+    if old.pay_id is not null then raise exception 'បានបង់ Partner រួច។ សូមលុបការបង់ប្រាក់នោះសិន'; end if;
+    return old;
+  end if;
+  if current_user in('authenticated','anon') then
+    if tg_op='INSERT' then new.pay_id:=null; else
+      if new.pay_id is distinct from old.pay_id then raise exception 'គ្មានសិទ្ធិ'; end if;
+      if old.pay_id is not null and (new.partner_id is distinct from old.partner_id or new.cost<>old.cost) then raise exception 'បានបង់ Partner រួច។ សូមលុបការបង់ប្រាក់នោះសិន'; end if;
+    end if;
+  end if;
+  if new.partner_id is not null and new.cost<=0 then raise exception 'សូមបំពេញថ្លៃដើមរបស់ Partner'; end if;
+  return new; end$$;
+drop trigger if exists cost_guard on public.stock_costs;
+create trigger cost_guard before insert or update or delete on public.stock_costs for each row execute function app.stock_cost_guard();
+create or replace view public.stock_v with (security_invoker=true) as
+select s.*,sc.cost,j.no job_no,c.name buyer,(j.id is not null) sold,sc.partner_id,sc.pay_id
+from public.stock s left join public.stock_costs sc on sc.stock_id=s.id
+left join public.jobs j on j.stock_id=s.id and j.status<>'cancel' left join public.customers c on c.id=j.customer_id;
+create or replace function public.save_stock(p jsonb) returns uuid language plpgsql security invoker set search_path='' as $$
+declare i uuid:=nullif(p->>'id','')::uuid; c text:=nullif(btrim(p->>'code'),''); k numeric:=coalesce((p->>'cost')::numeric,0);
+begin
+  if not app.mgr() then raise exception 'គ្មានសិទ្ធិ'; end if;
+  if i is null then
+    insert into public.stock(code,name,platform,niche,followers,price,link,bought_on)
+    values(coalesce(c,app.next_stock()),btrim(p->>'name'),coalesce(p->>'platform',''),coalesce(p->>'niche',''),coalesce((p->>'followers')::int,0),coalesce((p->>'price')::numeric,0),coalesce(p->>'link',''),nullif(p->>'bought_on','')::date) returning id into i;
+  else
+    update public.stock set code=coalesce(c,code),name=btrim(p->>'name'),platform=coalesce(p->>'platform',''),niche=coalesce(p->>'niche',''),followers=coalesce((p->>'followers')::int,0),
+      price=coalesce((p->>'price')::numeric,0),link=coalesce(p->>'link',''),bought_on=nullif(p->>'bought_on','')::date where id=i;
+  end if;
+  -- កម្មវិធីចាស់មិនផ្ញើ partner_id ដូច្នេះទុក Partner ដដែល
+  if p ? 'partner_id' then
+    insert into public.stock_costs(stock_id,cost,partner_id) values(i,k,nullif(p->>'partner_id','')::uuid) on conflict(stock_id) do update set cost=excluded.cost,partner_id=excluded.partner_id;
+  else
+    insert into public.stock_costs(stock_id,cost) values(i,k) on conflict(stock_id) do update set cost=excluded.cost;
+  end if;
+  return i;
+end$$;
+create or replace function public.pay_partner(p jsonb) returns uuid language plpgsql security definer set search_path='' as $$
+declare rid uuid:=(p->>'partner_id')::uuid; ids uuid[]; pgs uuid[]; pid uuid; tot numeric; n int; t2 numeric; n2 int; begin
+  if not app.mgr() then raise exception 'គ្មានសិទ្ធិ'; end if;
+  if jsonb_typeof(p->'jobs')='array' then select array_agg(distinct x::uuid) into ids from jsonb_array_elements_text(p->'jobs') x; end if;
+  if jsonb_typeof(p->'pages')='array' then select array_agg(distinct x::uuid) into pgs from jsonb_array_elements_text(p->'pages') x; end if;
+  ids:=coalesce(ids,'{}'); pgs:=coalesce(pgs,'{}');
+  if cardinality(ids)+cardinality(pgs)=0 then raise exception 'សូមជ្រើសការងារយ៉ាងតិចមួយ'; end if;
+  perform 1 from public.job_costs where job_id=any(ids) order by job_id for update;
+  perform 1 from public.stock_costs where stock_id=any(pgs) order by stock_id for update;
+  select count(*),coalesce(sum(partner_cost),0) into n,tot from public.job_costs where job_id=any(ids) and partner_id=rid and pay_id is null and partner_cost>0;
+  select count(*),coalesce(sum(cost),0) into n2,t2 from public.stock_costs where stock_id=any(pgs) and partner_id=rid and pay_id is null and cost>0;
+  if n<>cardinality(ids) or n2<>cardinality(pgs) then raise exception 'ការងារខ្លះបានបង់ Partner រួចហើយ។ សូមបើកឡើងវិញ'; end if;
+  tot:=tot+t2;
+  if round((p->>'amount')::numeric,2) is distinct from tot then raise exception 'ចំនួនបានប្តូរ។ សូមបើកឡើងវិញ'; end if;
+  insert into public.partner_pay(partner_id,amount,on_date,method,note,created_by) values(rid,tot,coalesce(nullif(p->>'on_date','')::date,app.today()),coalesce(nullif(p->>'method',''),'cash'),left(coalesce(p->>'note',''),200),auth.uid()) returning id into pid;
+  update public.job_costs set pay_id=pid where job_id=any(ids);
+  update public.stock_costs set pay_id=pid where stock_id=any(pgs);
+  return pid; end$$;
 notify pgrst,'reload schema';

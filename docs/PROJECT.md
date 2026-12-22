@@ -1,10 +1,11 @@
 # Ads Adviser POS: សង្ខេបគម្រោង
 
-កំណែ 10.7, 22/12/2026
+កំណែ 10.8, 22/12/2026
 
 ## ស្ថានភាព
 - រួច៖ វេបសាយ (PWA), កម្មវិធី Windows, ទំព័រសាកល្បងក្នុង Claude
 - មិនទាន់៖ ភ្ជាប់ Supabase, Netlify និង Telegram ពិត, សាកលើ Windows ពិត, កម្មវិធី Mac (រង់ចាំម្ចាស់អនុញ្ញាតចុះហត្ថលេខា)
+- ថ្មីក្នុង 10.8៖ ផេកទិញពី Partner (partners.page_rate, stock_costs.partner_id និង pay_id, openStock និង pgPv ក្នុង extra.js, rpc pay_partner ទទួល pages)
 - ថ្មីក្នុង 10.7៖ ម៉ឺនុយទម្លាក់លើគណនី (meMenu)
 - ថ្មីក្នុង 10.6៖ PayWay ពេញលេញ (QR រៀល, បង់តាមតំណ trkPay, សងប្រាក់វិញ pwRefund, payway_refunds, rpc payway_link, payway_refund_new និង payway_refund_end)
 - ថ្មីក្នុង 10.5៖ ABA PayWay (pwOn, openPw, pwPanel, supabase/functions/payway, payway_tx, rpc payway_new និង payway_settle)

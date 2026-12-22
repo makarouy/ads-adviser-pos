@@ -1,0 +1,5 @@
+---
+deployment:
+  tasks:
+    - export DEPLOYPATH=/home2/dpdc688/pos.adsadviser.com/
+    - /bin/cp -R public/. $DEPLOYPATH
