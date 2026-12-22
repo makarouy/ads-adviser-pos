@@ -1,0 +1,6 @@
+/* បើកកម្មវិធីបានលឿន ទោះអ៊ីនធឺណិតខ្សោយ។ ទិន្នន័យ Supabase មិនត្រូវបានរក្សាទុកនៅទីនេះទេ។ */
+const V='ads-10.7',FILES=['./','index.html','app.js','extra.js','lang.js','theme.js','boot.js','config.js','demo.js','style.css','logo.png','vendor/supabase.js','manifest.webmanifest','icons/icon-192.png','fonts/khmer-400.woff2','fonts/khmer-500.woff2','fonts/khmer-600.woff2','fonts/khmer-700.woff2','fonts/grotesk-400.woff2','fonts/arimo-400.woff2','fonts/arimo-700.woff2','fonts/grotesk-500.woff2','fonts/grotesk-700.woff2','fonts/mono-500.woff2','fonts/latin-400.woff2','fonts/latin-500.woff2','fonts/latin-600.woff2','fonts/latin-700.woff2'];
+self.addEventListener('install',e=>e.waitUntil(caches.open(V).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting())));
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==V).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
+self.addEventListener('fetch',e=>{const r=e.request;if(r.method!=='GET'||new URL(r.url).origin!==location.origin)return;
+  e.respondWith((async()=>{const c=await caches.open(V);try{const n=await Promise.race([fetch(r),new Promise((_,j)=>setTimeout(j,6000))]);if(n.ok)c.put(r,n.clone());return n}catch(x){return(await c.match(r,{ignoreSearch:true}))||(r.mode==='navigate'?await c.match('./'):null)||fetch(r)}})())});

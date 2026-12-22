@@ -1,0 +1,20 @@
+# Ads Adviser POS
+Options -Indexes
+DirectoryIndex index.html
+<IfModule mod_mime.c>
+AddType application/manifest+json .webmanifest
+AddType font/woff2 .woff2
+</IfModule>
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteRule ^\.well-known/ - [L]
+RewriteCond %{HTTPS} !=on
+RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=302]
+</IfModule>
+<IfModule mod_headers.c>
+<FilesMatch "\.(html|js|css|webmanifest)$">
+Header set Cache-Control "no-cache"
+</FilesMatch>
+Header set X-Content-Type-Options "nosniff"
+</IfModule>

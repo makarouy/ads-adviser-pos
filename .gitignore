@@ -1,0 +1,5 @@
+.env
+.env.*
+*.pem
+*.zip
+import-old-invoices.sql
