@@ -1349,4 +1349,166 @@ declare rid uuid:=(p->>'partner_id')::uuid; ids uuid[]; pgs uuid[]; pid uuid; to
   update public.job_costs set pay_id=pid where job_id=any(ids);
   update public.stock_costs set pay_id=pid where stock_id=any(pgs);
   return pid; end$$;
+
+-- ---------- 10.9 ពេលលក់ ជ្រើសតែឈ្មោះ Agency ----------
+alter table public.customers drop constraint if exists customers_info;
+alter table public.customers add constraint customers_info check(jsonb_typeof(info)='object' and length(info::text)<16000);
+-- partner_id មាន តែថ្លៃ = 0 មានន័យថា រង់ចាំថ្លៃដើម។ អ្នកគ្រប់គ្រងបំពេញតាមក្រោយ
+create or replace function app.stock_cost_guard() returns trigger language plpgsql set search_path='' as $$
+begin
+  if tg_op='DELETE' then
+    if old.pay_id is not null then raise exception 'បានបង់ Partner រួច។ សូមលុបការបង់ប្រាក់នោះសិន'; end if;
+    return old;
+  end if;
+  if current_user in('authenticated','anon') then
+    if tg_op='INSERT' then new.pay_id:=null; else
+      if new.pay_id is distinct from old.pay_id then raise exception 'គ្មានសិទ្ធិ'; end if;
+      if old.pay_id is not null and (new.partner_id is distinct from old.partner_id or new.cost<>old.cost) then raise exception 'បានបង់ Partner រួច។ សូមលុបការបង់ប្រាក់នោះសិន'; end if;
+    end if;
+  end if;
+  return new; end$$;
+-- សេវាអាចមាន Agency ប្រចាំ ដោយមិនទាន់មានថ្លៃ
+create or replace function app.job_svc_cost() returns trigger language plpgsql security definer set search_path='' as $$
+declare c record; b numeric; a numeric; begin
+  if new.stock_id is not null or new.date<>app.today() or new.issue='ទូទាត់ចំណាយបូស' then return null; end if;
+  select s.*,l.grp into c from public.svc_costs s join public.lists l on l.id=s.service_id where l.kind='service' and l.name=new.service;
+  if not found or (c.cost<=0 and c.partner_id is null) then return null; end if;
+  b:=new.price; if c.grp='boost' and new.details->>'budget' ~ '^[0-9]{1,8}(\.[0-9]{1,2})?$' then b:=greatest(0,b-(new.details->>'budget')::numeric); end if;
+  a:=case when c.unit='%' then round(b*c.cost/100,2) else c.cost end;
+  if a>0 or c.partner_id is not null then insert into public.job_costs(job_id,cost,partner_id,partner_cost) values(new.id,a,c.partner_id,case when c.partner_id is null then 0 else a end) on conflict(job_id) do nothing; end if;
+  return null; end$$;
+-- លក់ = checkout ដដែល + ឈ្មោះ Agency តាមមុខនីមួយៗ (អ្នកគ្រប់គ្រងប៉ុណ្ណោះ)
+create or replace function public.sell(p jsonb) returns uuid language plpgsql security invoker set search_path='' as $$
+declare inv uuid; ky uuid:=(p->>'key')::uuid; r record; pid uuid; begin
+  if ky is null then return public.checkout(p); end if;
+  perform pg_advisory_xact_lock(hashtextextended(ky::text,0));
+  if exists(select 1 from public.invoices where client_key=ky) then return public.checkout(p); end if;
+  inv:=public.checkout(p);
+  if jsonb_typeof(p->'terms')='array' then perform public.set_invoice_terms(inv,p->'terms'); end if;
+  if not app.mgr() then return inv; end if;
+  for r in select i.it,j.id,j.stock_id from (select x.it,x.n from jsonb_array_elements(p->'items') with ordinality x(it,n)) i
+    join (select id,stock_id,row_number() over(order by length(no),no) n from public.jobs where invoice_id=inv) j on j.n=i.n where i.it ? 'partner_id' loop
+    pid:=nullif(r.it->>'partner_id','')::uuid;
+    if r.stock_id is null then
+      update public.job_costs set cost=cost-partner_cost,partner_cost=0,partner_id=pid where job_id=r.id and partner_id is distinct from pid;
+      if pid is not null then insert into public.job_costs(job_id,cost,partner_id) values(r.id,0,pid) on conflict(job_id) do nothing; end if;
+    else
+      update public.stock_costs set cost=case when partner_id is not null and pid is not null then 0 else cost end,partner_id=pid where stock_id=r.stock_id and pay_id is null and partner_id is distinct from pid;
+      if pid is not null then insert into public.stock_costs(stock_id,cost,partner_id) values(r.stock_id,0,pid) on conflict(stock_id) do nothing; end if;
+    end if;
+  end loop;
+  return inv; end$$;
+create or replace function public.set_partner_costs(p jsonb) returns int language plpgsql security invoker set search_path='' as $$
+declare it jsonb; c numeric; n int:=0; begin
+  if not app.mgr() then raise exception 'គ្មានសិទ្ធិ'; end if;
+  if jsonb_typeof(p->'items') is distinct from 'array' or jsonb_array_length(p->'items') not between 1 and 1000 then raise exception 'សូមបំពេញថ្លៃយ៉ាងតិចមួយមុខ'; end if;
+  for it in select * from jsonb_array_elements(p->'items') loop
+    c:=round((it->>'cost')::numeric,2);
+    if c is null or c<=0 then raise exception 'ថ្លៃដើមត្រូវធំជាង 0'; end if;
+    if it ? 'page' then update public.stock_costs set cost=c where stock_id=(it->>'page')::uuid and partner_id is not null and pay_id is null;
+    else update public.job_costs set cost=cost-partner_cost+c,partner_cost=c where job_id=(it->>'job')::uuid and partner_id is not null and pay_id is null; end if;
+    if not found then raise exception 'បញ្ជីបានប្តូរ។ សូមបើកឡើងវិញ'; end if;
+    n:=n+1;
+  end loop;
+  return n; end$$;
+create or replace function public.pending_costs(p_from date default null,p_to date default null) returns int language sql stable security invoker set search_path='' as $$
+  select count(*)::int from public.jobs j left join public.job_costs jc on jc.job_id=j.id left join public.stock_costs sc on sc.stock_id=j.stock_id
+  where app.mgr() and j.status<>'cancel' and (p_from is null or j.date>=p_from) and (p_to is null or j.date<=p_to)
+    and ((jc.partner_id is not null and jc.partner_cost=0) or (sc.partner_id is not null and sc.cost=0))$$;
+do $$declare f text; begin foreach f in array array['sell(jsonb)','set_partner_costs(jsonb)','pending_costs(date,date)'] loop
+  execute 'revoke all on function public.'||f||' from public,anon'; execute 'grant execute on function public.'||f||' to authenticated'; end loop; end$$;
+
+-- 10.9៖ លក្ខខណ្ឌលើវិក្កយបត្រ និងសម្រង់តម្លៃ (ចម្លងទុក ពេលចេញឯកសារ)
+alter table public.settings drop constraint if exists settings_prefs;
+alter table public.settings add constraint settings_prefs check(jsonb_typeof(prefs)='object' and length(prefs::text)<80000);
+alter table public.invoices add column if not exists terms jsonb;
+alter table public.invoices drop constraint if exists invoices_terms;
+alter table public.invoices add constraint invoices_terms check(terms is null or (jsonb_typeof(terms)='array' and jsonb_array_length(terms)<=10 and length(terms::text)<40000));
+alter table public.quotes add column if not exists terms jsonb;
+alter table public.quotes drop constraint if exists quotes_terms;
+alter table public.quotes add constraint quotes_terms check(terms is null or (jsonb_typeof(terms)='array' and jsonb_array_length(terms)<=10 and length(terms::text)<40000));
+grant insert(terms),update(terms) on public.quotes to authenticated;
+create or replace function public.set_invoice_terms(p_invoice uuid,p_terms jsonb) returns void language plpgsql security definer set search_path='' as $$
+begin
+  if not app.member() then raise exception 'គ្មានសិទ្ធិ'; end if;
+  update public.invoices set terms=case when jsonb_typeof(p_terms)='array' then p_terms end where id=p_invoice and (app.mgr() or (created_by=auth.uid() and terms is null));
+  if not found then raise exception 'គ្មានសិទ្ធិ'; end if; end$$;
+revoke all on function public.set_invoice_terms(uuid,jsonb) from public,anon;
+grant execute on function public.set_invoice_terms(uuid,jsonb) to authenticated;
+
+-- 10.9៖ សេវា និង Platform ដែលមានលើ adsadviser.com តែមិនទាន់មានក្នុង POS
+insert into public.lists(kind,name,name_en,grp,monthly) values
+ ('service','កាន់ផេក និងវីដេអូ','Growth Plus: management and video','manage',true),
+ ('service','រកអតិថិជនថ្មី','Lead generation','boost',false),
+ ('service','ការពារអាខោន (2FA)','Account security (2FA)','other',false),
+ ('service','ពិនិត្យ Ads ដែលខាតលុយ','Ad account audit','other',false),
+ ('service','រៀបចំ Meta Business Suite','Meta Business Suite setup','other',false)
+on conflict(kind,name) do nothing;
+insert into public.lists(kind,name) values('platform','Messenger'),('platform','Google Ads'),('platform','Meta Business Suite') on conflict(kind,name) do nothing;
+
+-- 10.9៖ លេខការងារ ADS0001 (ជំនួស J0001)។ ហាងដែលមិនទាន់មានការងារ ចាប់ផ្តើមពី ADS0001
+create or replace function app.job_code() returns text language sql volatile set search_path='' as $$select 'ADS'||lpad(n::text,greatest(4,length(n::text)),'0') from (select nextval('app.job_no') n) x$$;
+revoke all on function app.job_code() from public,anon,authenticated;
+create or replace function public.checkout(p jsonb) returns uuid
+language plpgsql security definer set search_path='' as $$
+declare inv uuid; cid uuid; it jsonb; jid uuid; st public.stock; rt numeric; vr numeric; vt numeric; total numeric:=0; pr numeric; ids uuid[]:='{}';
+  u numeric:=round(coalesce((p->>'usd')::numeric,0),2); k numeric:=round(coalesce((p->>'khr')::numeric,0),0); b numeric; x numeric; kk numeric;
+  m text:=coalesce(nullif(p->>'method',''),'cash'); lines text:=''; ino text; ky uuid:=(p->>'key')::uuid;
+begin
+  if not app.member() then raise exception 'គ្មានសិទ្ធិ'; end if;
+  if ky is null then raise exception 'key missing'; end if;
+  perform pg_advisory_xact_lock(hashtextextended(ky::text,0));
+  select id into inv from public.invoices where client_key=ky; -- អ៊ីនធឺណិតដាច់ ហើយចុចម្តងទៀត មិនបង្កើតស្ទួនទេ
+  if found then return inv; end if;
+  if jsonb_typeof(p->'items') is distinct from 'array' or jsonb_array_length(p->'items') not between 1 and 50 then raise exception 'មិនទាន់មានទំនិញ'; end if;
+  if u<0 or k<0 then raise exception 'ចំនួនប្រាក់មិនត្រឹមត្រូវ'; end if;
+  if coalesce(btrim(p->>'source'),'')='' then raise exception 'សូមជ្រើសប្រភពអតិថិជន'; end if;
+  select rate,vat_rate into rt,vr from public.settings;
+  cid:=nullif(p->>'customer_id','')::uuid;
+  if cid is null then
+    if coalesce(btrim(p->>'name'),'')='' then raise exception 'សូមបំពេញឈ្មោះអតិថិជន'; end if;
+    insert into public.customers(name,contact,source) values(btrim(p->>'name'),btrim(coalesce(p->>'contact','')),p->>'source') returning id into cid;
+  end if;
+  ino:=app.next_invoice();
+  insert into public.invoices(no,client_key,customer_id,date,rate,created_by) values(ino,ky,cid,app.today(),rt,auth.uid()) returning id into inv;
+  for it in select * from jsonb_array_elements(p->'items') loop
+    pr:=round((it->>'price')::numeric,2);
+    if pr is null or pr<0 then raise exception 'តម្លៃមិនត្រឹមត្រូវ'; end if;
+    vt:=case when it->>'vat'='true' then vr else 0 end; total:=total+pr+round(pr*vt/100,2); st:=null;
+    if nullif(it->>'stock_id','') is not null then
+      select * into st from public.stock where id=(it->>'stock_id')::uuid for update;
+      if not found then raise exception 'រកផេកមិនឃើញ'; end if;
+      if exists(select 1 from public.jobs where stock_id=st.id and status<>'cancel') then raise exception 'ផេក % លក់រួចហើយ',st.code; end if;
+    elsif coalesce(btrim(it->>'service'),'')='' then raise exception 'សេវាមិនត្រឹមត្រូវ'; end if;
+    insert into public.jobs(no,invoice_id,customer_id,date,source,service,platform,link,issue,stock_id,price,due,status,staff_id,created_by,details,vat_rate,warranty_until)
+    values(app.job_code(),inv,cid,app.today(),p->>'source',
+      case when st.id is null then it->>'service' else 'លក់ផេក' end,coalesce(st.platform,it->>'platform',''),coalesce(st.link,''),coalesce(st.name,it->>'issue',''),
+      st.id,pr,case when st.id is null then nullif(p->>'due','')::date end,case when st.id is null then 'new' else 'done' end,
+      nullif(p->>'staff_id','')::uuid,auth.uid(),coalesce(case when jsonb_typeof(it->'details')='object' then it->'details' end,'{}'),vt,
+      case when it->>'warranty' ~ '^[0-9]{1,3}$' and (it->>'warranty')::int>0 then app.today()+(it->>'warranty')::int end) returning id into jid;
+    -- ថវិកាផ្សាយដែលបង់ឱ្យ Platform រាប់ជាចំណាយលើការងារ
+    if it->'details'->>'budget' ~ '^[0-9]{1,8}(\.[0-9]{1,2})?$' and (it->'details'->>'budget')::numeric>0 then
+      if (it->'details'->>'budget')::numeric>pr then raise exception 'ថវិកាផ្សាយលើសពីតម្លៃ'; end if;
+      insert into public.job_costs(job_id,cost) values(jid,(it->'details'->>'budget')::numeric) on conflict(job_id) do update set cost=public.job_costs.cost+excluded.cost;
+    end if;
+    ids:=ids||jid; lines:=lines||E'\n• '||case when st.id is null then it->>'service' else 'លក់ផេក '||st.code end||' '||app.usd(pr)||case when vt>0 then ' + VAT '||app.usd(round(pr*vt/100,2)) else '' end;
+  end loop;
+  -- បែងចែកប្រាក់ទទួលទៅតាមការងារនីមួយៗ៖ ដុល្លារមុន រៀលបន្ទាប់
+  kk:=k;
+  if u+round(k/rt,2)>total+0.03 then raise exception 'ប្រាក់ទទួលលើសពីសរុប'; end if;
+  foreach jid in array ids loop
+    select price+vat into b from public.jobs where id=jid;
+    if u>0 and b>0 then x:=least(u,b); perform app.pay(jid,x,'USD',m,rt); u:=u-x; b:=b-x; end if;
+    if kk>0 and b>0 then
+      x:=case when jid=ids[array_upper(ids,1)] then kk else least(kk,round(b*rt,0)) end;
+      if round(x/rt,2)>0 then perform app.pay(jid,x,'KHR',m,rt); end if; kk:=kk-x;
+    end if;
+  end loop;
+  select coalesce(sum(y.amount),0) into b from public.payments y join public.jobs j on j.id=y.job_id where j.invoice_id=inv;
+  perform app.tg(format(E'🛒 លក់ថ្មី %s\nអតិថិជន %s (%s)%s\nសរុប %s, បានបង់ %s, នៅខ្វះ %s\nដោយ %s',ino,(select name from public.customers where id=cid),p->>'source',lines,
+    app.usd(total),app.usd(b),app.usd(total-b),(select name from public.profiles where id=auth.uid())));
+  if nullif(p->>'quote_id','') is not null then update public.quotes set status='accepted',invoice_id=inv where id=(p->>'quote_id')::uuid and status<>'accepted'; end if;
+  return inv;
+end$$;
+do $$begin if not exists(select 1 from public.jobs) then perform setval('app.job_no',1,false); end if; end$$;
 notify pgrst,'reload schema';

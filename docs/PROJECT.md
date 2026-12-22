@@ -1,10 +1,11 @@
 # Ads Adviser POS: សង្ខេបគម្រោង
 
-កំណែ 10.8, 22/12/2026
+កំណែ 10.9, 22/12/2026
 
 ## ស្ថានភាព
 - រួច៖ វេបសាយ (PWA), កម្មវិធី Windows, ទំព័រសាកល្បងក្នុង Claude
 - មិនទាន់៖ ភ្ជាប់ Supabase, Netlify និង Telegram ពិត, សាកលើ Windows ពិត, កម្មវិធី Mac (រង់ចាំម្ចាស់អនុញ្ញាតចុះហត្ថលេខា)
+- ថ្មីក្នុង 10.9៖ ជ្រើស Agency ពេលលក់ ថ្លៃដើមបំពេញតាមក្រោយ (rpc sell, set_partner_costs, pending_costs; របាយការណ៍ Agency ក្នុង VIEW.stm), ផេករបស់អតិថិជន (customers.info), លក្ខខណ្ឌតាមសេវា (TPL, termsOf, invoices.terms, quotes.terms, rpc set_invoice_terms, prefs.tpl), លេខការងារ ADS0001 (app.job_code)
 - ថ្មីក្នុង 10.8៖ ផេកទិញពី Partner (partners.page_rate, stock_costs.partner_id និង pay_id, openStock និង pgPv ក្នុង extra.js, rpc pay_partner ទទួល pages)
 - ថ្មីក្នុង 10.7៖ ម៉ឺនុយទម្លាក់លើគណនី (meMenu)
 - ថ្មីក្នុង 10.6៖ PayWay ពេញលេញ (QR រៀល, បង់តាមតំណ trkPay, សងប្រាក់វិញ pwRefund, payway_refunds, rpc payway_link, payway_refund_new និង payway_refund_end)
