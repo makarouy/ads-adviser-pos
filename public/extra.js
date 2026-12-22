@@ -1224,6 +1224,31 @@ document.addEventListener('click',async e=>{if(!$('#mex'))return;const b=e.targe
 document.addEventListener('keydown',e=>{const m=$('#mex');if(!m)return;if(e.key==='Escape'){e.preventDefault();return meOff(1)}if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const L=[...m.querySelectorAll('button')],i=L.indexOf(document.activeElement);L[(i+(e.key==='ArrowDown'?1:-1)+L.length)%L.length].focus()}});
 addEventListener('resize',()=>meOff());
 
+/* ===== 10.9៖ ផ្ទាំងសង្ខេប ជ្រើសថ្ងៃតាមចិត្ត។ S.dr = null គឺតាមខែ (S.ym) បើមិនដូច្នេះ {k,a,b} ===== */
+const drDays=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/864e5)+1,drYm=()=>today().slice(0,7);
+const DRK=[['today','ថ្ងៃនេះ'],['yest','ម្សិលមិញ'],['d7','7 ថ្ងៃចុងក្រោយ'],['month','ខែនេះ'],['last','ខែមុន'],['year','ឆ្នាំនេះ']];
+const drR=k=>{const t=today();return k==='today'?[t,t]:k==='yest'?[addDay(t,-1),addDay(t,-1)]:k==='d7'?[addDay(t,-6),t]:[t.slice(0,4)+'-01-01',t]};
+/* ម៉ោងកន្លងអធ្រាត្រ «ថ្ងៃនេះ» ប្តូរតាម */
+function drG(){const x=S.dr;if(!x)return null;const[a,b]=x.k==='pick'?[x.a,x.b]:drR(x.k),n=drDays(a,b);return{k:x.k,a,b,n,pa:addDay(a,-n),pb:addDay(a,-1)}}
+const drLab=z=>z.a===z.b?dmy(z.a):dmy(z.a)+' - '+dmy(z.b);
+function drSet(k,a,b){if(k==='month'||k==='last'){S.dr=null;S.ym=k==='month'?drYm():ymN(drYm(),-1)}else if(k==='pick'){const e=addDay(mEnd(a.slice(0,7)),-1);if(a.slice(8)==='01'&&(b===e||(b===today()&&a.slice(0,7)===drYm()&&a!==b))){S.dr=null;S.ym=a.slice(0,7)}else{S.dr={k,a,b};S.ym=b.slice(0,7)}}else{S.dr={k};S.ym=drR(k)[1].slice(0,7)}}
+const drKey=()=>S.dr?S.dr.k:S.ym===drYm()?'month':S.ym===ymN(drYm(),-1)?'last':'pick';
+const drBar=()=>{const k=drKey(),z=drG();return`<section class="drb" aria-label="ជ្រើសថ្ងៃ"><div class="rpc drc" role="group" aria-label="ជ្រើសថ្ងៃ">${DRK.map(([x,t])=>`<button type="button" class="chip" data-dr="${x}" aria-pressed="${k===x}">${t}</button>`).join('')}<button type="button" class="chip" data-drp="2" aria-pressed="${k==='pick'}">ជ្រើសថ្ងៃ</button></div></section>`},drBtn=()=>{const k=drKey(),z=drG();return`<button type="button" class="btn drp" data-drp="1" aria-pressed="${k==='pick'}">${ic('<path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/>')}<span>${z?`<b class="num">${drLab(z)}</b>`:`<b>${mo(+S.ym.slice(5)-1)} <span class="num">${S.ym.slice(0,4)}</span></b>`}</span></button>`};
+const drSeg=d=>`<div class="seg" role="group" aria-label="ក្រាហ្វ"><button data-chart="day" aria-pressed="${!!d}">តាមថ្ងៃ</button><button data-chart="year" aria-pressed="${!d}">តាមខែ</button></div>`;
+const drCard=(l,f,inv,I,x,p)=>{const v=num(x[f]),q=num(p[f]);return`<div class="kpi k-${f}"><div class="l"><i>${ICON[I]}</i>${l}</div><div class="v num${v<0?' red':''}">${usd(v)}</div><div class="d">${q?`<span class="pill ${(inv?v<q:v>=q)?'up':'dn'}">${v>=q?'▲':'▼'} ${pct(v,q)}%</span><small>ធៀបមុននេះ</small>`:'<span class="pill">គ្មានទិន្នន័យមុននេះ</span>'}</div></div>`};
+async function drJobs(z){const D=Array.from({length:z.n},()=>[0,0]);(await allR(()=>sb.from('jobs_v').select('id,date,price,status').gte('date',z.a).lt('date',addDay(z.b,1)).order('id'))).forEach(j=>{if(j.status!=='cancel'){const x=D[drDays(z.a,j.date)-1];if(x){x[0]+=num(j.price);x[1]++}}});return D}
+/* ប្រតិទិន៖ ចុចថ្ងៃចាប់ផ្តើម រួចថ្ងៃបញ្ចប់ */
+const DRW=['អា','ច','អ','ពុ','ព្រ','សុ','ស'],DRWE=['Su','Mo','Tu','We','Th','Fr','Sa'];
+function drCal(){const C=S.drc,[y,mm]=C.m.split('-').map(Number),f=C.m+'-01',n=new Date(Date.UTC(y,mm,0)).getUTCDate(),w=new Date(f+'T00:00Z').getUTCDay(),t=today(),a=C.a,b=C.b||C.a;
+  return`<div class="drn"><button type="button" class="btn sm" data-drm="-12" aria-label="ឆ្នាំមុន">«</button><button type="button" class="btn sm" data-drm="-1" aria-label="ខែមុន">‹</button><b aria-live="polite">${mo(mm-1)} <span class="num">${y}</span></b><button type="button" class="btn sm" data-drm="1" aria-label="ខែបន្ទាប់"${C.m>=t.slice(0,7)?' disabled':''}>›</button><button type="button" class="btn sm" data-drm="12" aria-label="ឆ្នាំបន្ទាប់"${ymN(C.m,12)>t.slice(0,7)?' disabled':''}>»</button></div><div class="drg" data-notr>${(LANG==='en'?DRWE:DRW).map(x=>`<span>${x}</span>`).join('')}${'<i></i>'.repeat(w)}${Array.from({length:n},(_,i)=>{const d=C.m+'-'+String(i+1).padStart(2,'0'),on=a&&(d===a||d===b),md=a&&d>a&&d<b;return`<button type="button" class="num${on?' on':md?' md':''}${d===t?' td':''}" data-drd="${d}" aria-label="${dmy(d)}" aria-pressed="${!!(on||md)}"${d>t?' disabled':''}>${i+1}</button>`}).join('')}</div><p class="sub drs">${C.b||!a?`<b class="num">${a?drLab({a,b}):''}</b>`:`<b class="num">${dmy(a)}</b> <span>ចុចថ្ងៃបញ្ចប់ ឬចុច មើល សម្រាប់មួយថ្ងៃ</span>`}</p><button type="button" class="btn sm" data-drw="1">យកពេញមួយខែ</button>`}
+function openDr(){const z=drG();S.drc=z?{m:z.b.slice(0,7),a:z.a,b:z.b}:{m:S.ym,a:S.ym+'-01',b:S.ym===drYm()?today():addDay(mEnd(S.ym),-1)};openDlg('ជ្រើសថ្ងៃ',`<p class="sub">ចុចថ្ងៃចាប់ផ្តើម រួចចុចថ្ងៃបញ្ចប់</p><div id="drc">${drCal()}</div>`,'<button class="btn pri" data-drok="1">មើល</button>')}
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset,C=S.drc,re=q=>{$('#drc').innerHTML=drCal();if(q)$(q)?.focus()};try{
+  if(d.dr){drSet(d.dr);await render(true)}else if(d.drp)openDr();
+  else if(d.drm){const x=ymN(C.m,+d.drm);C.m=x>drYm()?drYm():x;re(`[data-drm="${d.drm}"]`)}
+  else if(d.drd){const x=d.drd;if(!C.a||C.b){C.a=x;C.b=''}else if(x<C.a){C.b=C.a;C.a=x}else C.b=x;re(`[data-drd="${x}"]`)}
+  else if(d.drw){C.a=C.m+'-01';C.b=C.m===drYm()?today():addDay(mEnd(C.m),-1);re('[data-drw]')}
+  else if(d.drok){drSet('pick',C.a,C.b||C.a);closeDlg();await render(true);$('.drb')?.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}}catch(x){toast(errText(x))}});
+
 boot();
 
 /* ===== 10.9៖ វិក្កយបត្រតាមប្រភេទសេវា និងគំរូលក្ខខណ្ឌ =====
