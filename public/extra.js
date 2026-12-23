@@ -189,9 +189,9 @@ function save(name,blob){const a=document.createElement('a');a.href=URL.createOb
 
 /* ===== Backup ===== */
 const BK={profiles:'id',settings:'id',lists:'id',customers:'id',stock:'id',stock_costs:'stock_id',invoices:'id',jobs:'id',job_costs:'job_id',payments:'id',bills:'id',expenses:'id',subs:'id',quotes:'id',closes:'day',staff_rates:'profile_id',comm_rates:'skey',payway_tx:'tran_id',payway_refunds:'id',staff_info:'profile_id',staff_pay:'id',referrers:'id',ref_terms:'ref_id',ref_pay:'id',ref_items:'job_id',partners:'id',svc_costs:'service_id',partner_pay:'id',boost_reports:'id',audit_log:'id'};
-const bkLast=()=>{try{return localStorage.getItem('ads-bk')||''}catch(e){return''}};
+const bkLoc=()=>{try{return localStorage.getItem('ads-bk')||''}catch(e){return''}},bkLast=()=>{const a=bkLoc(),o=abOk(),b=o?abD(o):'';return a>b?a:b};
 /* app.js ហៅ function នេះក្នុង ការកំណត់ > Backup */
-function bkPanel(){const l=bkLast();return`<div class="panel setp"><h2>Backup ទិន្នន័យ</h2><p class="sub">ទាញយកទិន្នន័យទាំងអស់ជា file តែមួយ ហើយរក្សាទុកក្នុង Google Drive ឬ USB។ File នេះមានព័ត៌មានអតិថិជន និងចំណេញ ដូច្នេះកុំផ្ញើឱ្យអ្នកដទៃ។</p><p>${l?`Backup ចុងក្រោយលើឧបករណ៍នេះ <b>${dmy(l)}</b>`:'មិនទាន់ធ្លាប់ Backup លើឧបករណ៍នេះ'}</p><label class="ck"><input type="checkbox" id="bkf">រួមទាំងរូបភាពការងារ និងរូប Profile (file ធំជាង)</label><p class="err" hidden></p><p class="mt"><button class="btn pri" data-bk="1">ទាញយក Backup</button></p><p class="sub">គួរធ្វើយ៉ាងតិចម្តងក្នុងមួយសប្តាហ៍។ File នេះសម្រាប់ស្តារទិន្នន័យដោយមានអ្នកជួយ មិនមែនចុចស្តារដោយខ្លួនឯងទេ។</p></div>`}
+function bkPanel(){const l=bkLoc();return`<div class="panel setp"><h2>ទាញយក Backup មកឧបករណ៍នេះ</h2><p class="sub">ទាញយកទិន្នន័យទាំងអស់ជា file តែមួយ ហើយរក្សាទុកក្នុង Google Drive ឬ USB។ File នេះមានព័ត៌មានអតិថិជន និងចំណេញ ដូច្នេះកុំផ្ញើឱ្យអ្នកដទៃ។</p><p>${l?`Backup ចុងក្រោយលើឧបករណ៍នេះ <b>${dmy(l)}</b>`:'មិនទាន់ធ្លាប់ Backup លើឧបករណ៍នេះ'}</p><label class="ck"><input type="checkbox" id="bkf">រួមទាំងរូបភាពការងារ និងរូប Profile (file ធំជាង)</label><p class="err" hidden></p><p class="mt"><button class="btn pri" data-bk="1">ទាញយក Backup</button></p><p class="sub">ទាញយកម្តងម្កាល ដើម្បីមានច្បាប់ចម្លងមួយទៀតនៅក្នុងដៃ។ File នេះសម្រាប់ស្តារទិន្នន័យដោយមានអ្នកជួយ មិនមែនចុចស្តារដោយខ្លួនឯងទេ។</p></div>`}
 async function backup(files){const out={app:'Ads Adviser POS',version:VERSION,at:new Date().toISOString(),tables:{}},TB0={...BK,...(files?{job_files:'id',photos:'id'}:{})};
   for(const[t,k]of Object.entries(TB0)){const n=t==='job_files'?10:t==='photos'?50:1000,R=[];for(let i=0;;i+=n){const d=await ok(sb.from(t).select('*').order(k).range(i,i+n-1));R.push(...d);if(d.length<n)break}out.tables[t]=t==='invoices'?R.map(({track,...o})=>o):R}/* track = តំណសម្ងាត់របស់អតិថិជន មិនដាក់ក្នុង Backup */
   save(`ads-adviser-backup-${today()}.json`,new Blob([JSON.stringify(out)],{type:'application/json'}));try{localStorage.setItem('ads-bk',today())}catch(e){}return out}
@@ -1313,6 +1313,23 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-phe]
   if(d.phx==='pick')phPick();else if(d.phx==='back')await phBack();
   else if(d.phx==='del')openDlg('ដករូបនេះ?','<p>រូបនឹងត្រូវលុប ហើយបង្ហាញអក្សរដើមវិញ។</p><p class="err" hidden></p>','<button class="btn" data-phx="back">ទេ</button><button class="btn dan" data-phx="yes">ដករូប</button>');
   else if(d.phx==='yes'||d.phx==='save'){b.disabled=true;let v=null;if(d.phx==='save')for(const q of[.82,.6,.4]){v=$('#phc').toDataURL('image/jpeg',q);if(v.length<150000)break}await phSave(v)}}catch(x){b.disabled=false;const p=$('#dlg .err');if(p&&$('#dlg').open)ferr($('#dlg'),errText(x));else toast(errText(x))}});
+
+/* ===== 11.2៖ Backup ស្វ័យប្រវត្តិ ===== */
+const abOk=()=>S.abk?.find(x=>x.ok),abD=x=>new Date(new Date(x.done_at||x.at).getTime()+7*3600e3).toISOString().slice(0,10),abLate=()=>{const o=abOk();return!!(S.abk?.length&&Date.now()-new Date(o?o.at:S.abk[S.abk.length-1].at)>50*3600e3)};
+async function abLoad(f){if(!owner())return S.abk=null;if(!f&&S.abk&&S.abkU===S.me.id&&Date.now()-S.abkT<120000)return;try{S.abk=await ok(sb.from('backup_log').select('*').order('at',{ascending:false}).limit(40));S.abkT=Date.now();S.abkU=S.me.id}catch(e){S.abk=null}}
+const abMB=n=>n>=1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB';
+const abSt=x=>x.ok===null||x.ok===undefined?tag('doing','កំពុង Backup'):x.ok?tag('done','បានរក្សាទុក'):tag('late','មិនបានសម្រេច');
+function abPanel(){const L=S.abk;if(!L)return'';const o=abOk(),run=L[0]&&(L[0].ok===null||L[0].ok===undefined);
+  return`<div class="panel setp mb"><h2>Backup ស្វ័យប្រវត្តិ</h2><p class="sub">រៀងរាល់យប់ម៉ោង 2 ព្រឹក ប្រព័ន្ធចម្លងទិន្នន័យ និងរូបភាពទាំងអស់ ទៅទុកលើ Hosting របស់អ្នក ដាច់ពី Supabase។ ទុក 14 ថ្ងៃចុងក្រោយ និងមួយក្នុងមួយខែ រយៈពេល 12 ខែ។</p>
+  ${abLate()?'<div class="note mb"><span>Backup ស្វ័យប្រវត្តិមិនដំណើរការលើស 2 ថ្ងៃហើយ។</span></div>':''}<p>${o?`<span>Backup ចុងក្រោយ</span> <b class="num">${when(o.done_at||o.at)}</b>`:'<b>មិនទាន់មាន Backup ស្វ័យប្រវត្តិ</b>'}</p>
+  <p class="err" hidden></p><p class="mt"><button class="btn pri" data-abn="1"${run?' disabled':''}>${run?'កំពុង Backup…':'Backup ឥឡូវនេះ'}</button></p>
+  ${L.length?`<ul class="bw mt">${L.slice(0,7).map(x=>`<li><div><b class="num">${when(x.at)}</b><small>${x.ok?`<span class="num">${abMB(+x.bytes)}, ${x.rows}</span> <span>ជួរ</span>`:x.err?`<span data-notr>${esc(T(x.err))}</span>`:''}</small></div><div>${abSt(x)}</div></li>`).join('')}</ul>`:''}
+  <details class="jm"><summary>File Backup នៅឯណា?</summary><p>ក្នុង cPanel ចុច File Manager រួចបើក folder <b data-notr>pos-backup</b>។ ចុច file ចុងក្រោយ រួចចុច Download។</p><p class="sub">Folder នេះនៅក្រៅ website ដូច្នេះគ្មានអ្នកណាបើកតាមអ៊ីនធឺណិតបានទេ។ អ្នកណាចូល cPanel បាន អាចមើលទិន្នន័យអតិថិជន ថ្លៃដើម និងចំណេញបាន។</p></details></div>`}
+const abBk=bkPanel;bkPanel=()=>abPanel()+abBk();
+{const v=VIEW.set,w=VIEW.dash;VIEW.set=async()=>{if(S.st==='bk'||S.st==='go')await abLoad(S.st==='bk');return v()};
+VIEW.dash=async()=>{if(!owner())return w();await abLoad();const h=await w();return!window.PREVIEW&&!window.SAMPLE&&abLate()?`<div class="note mb"><span>Backup ស្វ័យប្រវត្តិមិនដំណើរការលើស 2 ថ្ងៃហើយ។</span><button class="btn sm" data-bkgo="1">Backup</button></div>`+h:h}}
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-abn]');if(!b)return;b.disabled=true;b.textContent=T('កំពុង Backup…');try{const id=await ok(sb.rpc('backup_now'));let x;for(let i=0;i<40;i++){await new Promise(r=>setTimeout(r,i<3?1000:3000));await abLoad(1);x=S.abk?.find(y=>y.id===id);if(x&&x.ok!==null&&x.ok!==undefined)break}
+  if(S.page==='set'&&S.st==='bk')await render(true);toast(x?.ok?'Backup រួចហើយ':x?.err?'Backup មិនបានសម្រេច':'Backup កំពុងបន្ត។ សូមមើលម្តងទៀតបន្តិចទៀត')}catch(x){b.disabled=false;b.textContent=T('Backup ឥឡូវនេះ');toast(errText(x))}});
 
 boot();
 

@@ -1542,4 +1542,74 @@ begin
 end$$;
 revoke all on function public.set_photo(text,uuid,text) from public,anon;
 grant execute on function public.set_photo(text,uuid,text) to authenticated;
+
+-- ---------- កំណែ 11.2៖ Backup ស្វ័យប្រវត្តិ ----------
+-- រៀងរាល់យប់ database បង្កើតសំបុត្រប្រើម្តង (10 នាទី) ផ្ញើទៅ backup.php លើ Hosting។ backup.php យកសំបុត្រនោះមកទាញទិន្នន័យ ហើយរក្សាទុកក្រៅ website។
+-- គ្មានពាក្យសម្ងាត់ ឬ key ណាត្រូវរក្សាទុកទេ។ database រក្សាតែ hash នៃសំបុត្រ។
+create table if not exists public.backup_log(
+  id uuid primary key default gen_random_uuid(), at timestamptz not null default now(), done_at timestamptz,
+  ok boolean, file text not null default '', bytes bigint not null default 0, rows int not null default 0, err text not null default '',
+  by_who uuid references public.profiles(id) on delete set null);
+create index if not exists backup_log_at on public.backup_log(at desc);
+create index if not exists backup_log_by on public.backup_log(by_who);
+alter table public.backup_log enable row level security;
+revoke all on public.backup_log from anon,authenticated;
+drop policy if exists r on public.backup_log;
+create policy r on public.backup_log for select to authenticated using (app.owner());
+grant select on public.backup_log to authenticated;
+create table if not exists app.backup_ticket(hash text primary key, log_id uuid not null references public.backup_log(id) on delete cascade, expires timestamptz not null);
+revoke all on app.backup_ticket from public,anon,authenticated;
+create or replace function app.backup_start(p_by uuid) returns uuid language plpgsql security definer set search_path='' as $$
+declare k text; l uuid;
+begin
+  perform pg_advisory_xact_lock(727112);
+  update public.backup_log set ok=false,done_at=now(),err='Hosting មិនឆ្លើយតប' where ok is null and at<now()-interval '10 minutes';
+  delete from app.backup_ticket where expires<now();
+  delete from public.backup_log where at<now()-interval '400 days';
+  select id into l from public.backup_log where ok is null order by at desc limit 1;
+  if l is not null then return l; end if;
+  k:=encode(extensions.gen_random_bytes(32),'hex');
+  insert into public.backup_log(by_who) values(p_by) returning id into l;
+  insert into app.backup_ticket values(encode(extensions.digest(k,'sha256'),'hex'),l,now()+interval '10 minutes');
+  perform net.http_post(url:='https://pos.adsadviser.com/backup.php',body:=jsonb_build_object('ticket',k),headers:='{"Content-Type":"application/json"}'::jsonb,timeout_milliseconds:=120000);
+  return l;
+end$$;
+revoke all on function app.backup_start(uuid) from public,anon,authenticated;
+create or replace function public.backup_now() returns uuid language plpgsql security definer set search_path='' as $$
+begin
+  if not coalesce(app.owner(),false) then raise exception 'គ្មានសិទ្ធិ'; end if;
+  return app.backup_start(auth.uid());
+end$$;
+create or replace function app.backup_ok(p_ticket text) returns uuid language sql stable security definer set search_path='' as
+$$select log_id from app.backup_ticket where hash=encode(extensions.digest(coalesce(p_ticket,''),'sha256'),'hex') and expires>now()$$;
+revoke all on function app.backup_ok(text) from public,anon,authenticated;
+-- តារាងទាំងអស់ក្នុង public ចូលដោយស្វ័យប្រវត្តិ។ Telegram token និងតំណសម្ងាត់ track មិនចូលទេ
+create or replace function public.backup_part(p_ticket text,p_table text default null,p_from int default 0) returns jsonb language plpgsql stable security definer set search_path='' as $$
+declare r jsonb; k text; n int;
+begin
+  if app.backup_ok(p_ticket) is null then raise exception 'no'; end if;
+  if p_table is null then
+    select jsonb_build_object('tables',(select jsonb_agg(c.relname order by c.relname) from pg_catalog.pg_class c where c.relnamespace='public'::regnamespace and c.relkind='r' and c.relname<>'backup_log'),
+      'seq',(select jsonb_object_agg(s.sequencename,s.last_value) from pg_catalog.pg_sequences s where s.schemaname='app')) into r;
+    return r;
+  end if;
+  select a.attname into k from pg_catalog.pg_class c join pg_catalog.pg_index i on i.indrelid=c.oid and i.indisprimary join pg_catalog.pg_attribute a on a.attrelid=c.oid and a.attnum=i.indkey[0]
+    where c.relnamespace='public'::regnamespace and c.relkind='r' and c.relname=p_table and p_table<>'backup_log';
+  if k is null then raise exception 'no'; end if;
+  n:=case when p_table in('job_files','photos') then 8 else 500 end;
+  execute format('select jsonb_build_object(''size'',$2,''rows'',coalesce(jsonb_agg(to_jsonb(x)-''track'' order by x.%1$I),''[]'')) from (select * from public.%2$I order by %1$I offset $1 limit $2) x',k,p_table) into r using greatest(coalesce(p_from,0),0),n;
+  return r;
+end$$;
+create or replace function public.backup_done(p_ticket text,p_ok boolean,p_file text,p_bytes bigint,p_rows int,p_err text) returns void language plpgsql security definer set search_path='' as $$
+declare l uuid:=app.backup_ok(p_ticket);
+begin
+  if l is null then raise exception 'no'; end if;
+  update public.backup_log set ok=coalesce(p_ok,false),done_at=now(),file=left(coalesce(p_file,''),80),bytes=greatest(coalesce(p_bytes,0),0),rows=greatest(coalesce(p_rows,0),0),err=left(coalesce(p_err,''),200) where id=l;
+  delete from app.backup_ticket where log_id=l;
+end$$;
+revoke all on function public.backup_now(),public.backup_part(text,text,int),public.backup_done(text,boolean,text,bigint,int,text) from public,anon,authenticated;
+grant execute on function public.backup_now() to authenticated;
+grant execute on function public.backup_part(text,text,int),public.backup_done(text,boolean,text,bigint,int,text) to anon;
+-- 2 ព្រឹក ម៉ោងភ្នំពេញ (19:00 UTC)
+select cron.schedule('ads-adviser-backup','0 19 * * *','select app.backup_start(null)');
 notify pgrst,'reload schema';
