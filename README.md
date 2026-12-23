@@ -1,4 +1,4 @@
-# Ads Adviser POS 10.9
+# Ads Adviser POS 11.0
 
 - `public/` : វេបសាយ។ នេះជា folder តែមួយគត់ដែលត្រូវដាក់លើ hosting
 - `supabase/` : database (`schema.sql`) និងមុខងារ PayWay
