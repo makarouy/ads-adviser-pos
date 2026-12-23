@@ -1,10 +1,11 @@
 # Ads Adviser POS: សង្ខេបគម្រោង
 
-កំណែ 11.0, 22/12/2026
+កំណែ 11.1, 22/12/2026
 
 ## ស្ថានភាព
 - រួច៖ វេបសាយ (PWA), កម្មវិធី Windows, ទំព័រសាកល្បងក្នុង Claude
 - មិនទាន់៖ ភ្ជាប់ Supabase, Netlify និង Telegram ពិត, សាកលើ Windows ពិត, កម្មវិធី Mac (រង់ចាំម្ចាស់អនុញ្ញាតចុះហត្ថលេខា)
+- ថ្មីក្នុង 11.1៖ រូប Profile (table photos, rpc set_photo; ava(ឈ្មោះ, "c:id" ឬ "p:id") បង្ហាញរូប, phBtn សម្រាប់ដាក់រូប)
 - ថ្មីក្នុង 11.0៖ ប្រអប់ថ្ងៃខែដូចគ្នាគ្រប់ទំព័រ (S.dr/S.ym រួមគ្នា, S.sm និង S.ch ដោយឡែក; drBtn, drBar), input ថ្ងៃ/ខែ ប្រើប្រតិទិនដូចគ្នា (#dpk)
 - ថ្មីក្នុង 10.9៖ ជ្រើស Agency ពេលលក់ ថ្លៃដើមបំពេញតាមក្រោយ (rpc sell, set_partner_costs, pending_costs; របាយការណ៍ Agency ក្នុង VIEW.stm), ផេករបស់អតិថិជន (customers.info), លក្ខខណ្ឌតាមសេវា (TPL, termsOf, invoices.terms, quotes.terms, rpc set_invoice_terms, prefs.tpl), លេខការងារ ADS0001 (app.job_code)
 - ថ្មីក្នុង 10.8៖ ផេកទិញពី Partner (partners.page_rate, stock_costs.partner_id និង pay_id, openStock និង pgPv ក្នុង extra.js, rpc pay_partner ទទួល pages)

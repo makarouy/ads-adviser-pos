@@ -1511,4 +1511,35 @@ begin
   return inv;
 end$$;
 do $$begin if not exists(select 1 from public.jobs) then perform setval('app.job_no',1,false); end if; end$$;
+
+-- ---------- កំណែ 11.1៖ រូប Profile អតិថិជន និងបុគ្គលិក ----------
+-- រូបតូច (400px) រក្សាក្នុង database។ មើលបានតែអ្នកមានគណនី។ សរសេរបានតែតាម set_photo
+create table if not exists public.photos(
+  id uuid primary key default gen_random_uuid(),
+  customer_id uuid unique references public.customers(id) on delete cascade,
+  profile_id uuid unique references public.profiles(id) on delete cascade,
+  img text not null check(length(img)<=200000 and img ~ '^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$'),
+  created_by uuid references public.profiles(id) on delete set null, updated_at timestamptz not null default now(),
+  check(num_nonnulls(customer_id,profile_id)=1));
+create index if not exists photos_by on public.photos(created_by);
+alter table public.photos enable row level security;
+revoke all on public.photos from anon,authenticated;
+drop policy if exists r on public.photos;
+create policy r on public.photos for select to authenticated using (app.member());
+grant select on public.photos to authenticated;
+-- អតិថិជន៖ គ្រប់អ្នកប្រើ។ បុគ្គលិក៖ រូបខ្លួនឯង ឬអ្នកដែលមានសិទ្ធិកែ Profile នោះ។ p_img ទទេ = ដករូប
+create or replace function public.set_photo(p_kind text,p_id uuid,p_img text) returns void language plpgsql security definer set search_path='' as $$
+begin
+  if not coalesce(app.member(),false) or p_kind is null or p_kind not in('customer','staff') then raise exception 'គ្មានសិទ្ធិ'; end if;
+  if p_kind='staff' and p_id is distinct from auth.uid() and not coalesce(app.can_pay(p_id),false) then raise exception 'គ្មានសិទ្ធិ'; end if;
+  if p_img is null then
+    if p_kind='customer' then delete from public.photos where customer_id=p_id; else delete from public.photos where profile_id=p_id; end if;
+  elsif p_kind='customer' then
+    insert into public.photos(customer_id,img,created_by) values(p_id,p_img,auth.uid()) on conflict(customer_id) do update set img=excluded.img,created_by=excluded.created_by,updated_at=now();
+  else
+    insert into public.photos(profile_id,img,created_by) values(p_id,p_img,auth.uid()) on conflict(profile_id) do update set img=excluded.img,created_by=excluded.created_by,updated_at=now();
+  end if;
+end$$;
+revoke all on function public.set_photo(text,uuid,text) from public,anon;
+grant execute on function public.set_photo(text,uuid,text) to authenticated;
 notify pgrst,'reload schema';
