@@ -1612,4 +1612,124 @@ grant execute on function public.backup_now() to authenticated;
 grant execute on function public.backup_part(text,text,int),public.backup_done(text,boolean,text,bigint,int,text) to anon;
 -- 2 ព្រឹក ម៉ោងភ្នំពេញ (19:00 UTC)
 select cron.schedule('ads-adviser-backup','0 19 * * *','select app.backup_start(null)');
+
+-- ---------- កំណែ 11.3៖ ភ្ញៀវសួរតម្លៃ ----------
+-- អ្នកដែលសួរ តែមិនទាន់ទិញ។ next_on = ថ្ងៃត្រូវឆាតទៅវិញ។ គ្មានថ្លៃដើម ឬចំណេញនៅទីនេះទេ
+create table if not exists public.leads(
+  id uuid primary key default gen_random_uuid(), date date not null default app.today(),
+  name text not null check(btrim(name)<>'' and length(name)<=120), contact text not null default '' check(length(contact)<=120),
+  link text not null default '' check(link='' or (length(link)<=300 and link ~* '^https?://[^\s"''<>]+$')),
+  source text not null default '' check(length(source)<=120), service text not null default '' check(length(service)<=300),
+  price numeric(12,2) check(price>=0), note text not null default '' check(length(note)<=1000),
+  status text not null default 'open' check(status in('open','won','lost')), why text not null default '' check(length(why)<=200),
+  next_on date, chats int not null default 0 check(chats between 0 and 9999), last_on date, done_on date,
+  customer_id uuid references public.customers(id) on delete set null, quote_id uuid references public.quotes(id) on delete set null,
+  invoice_id uuid references public.invoices(id) on delete set null, staff_id uuid references public.profiles(id) on delete set null,
+  created_by uuid default auth.uid() references public.profiles(id) on delete set null, created_at timestamptz not null default now(),
+  check((status='open')=(next_on is not null)));
+create index if not exists leads_due on public.leads(next_on) where status='open';
+create index if not exists leads_done on public.leads(done_on);
+create index if not exists leads_customer on public.leads(customer_id);
+create index if not exists leads_quote on public.leads(quote_id);
+create index if not exists leads_invoice on public.leads(invoice_id);
+create index if not exists leads_staff on public.leads(staff_id);
+create index if not exists leads_by on public.leads(created_by);
+alter table public.leads enable row level security;
+revoke all on public.leads from anon,authenticated;
+grant select,delete on public.leads to authenticated;
+grant insert(name,contact,link,source,service,price,note,next_on,staff_id,customer_id),
+  update(name,contact,link,source,service,price,note,next_on,staff_id,status,why,chats,last_on,invoice_id) on public.leads to authenticated;
+drop policy if exists r on public.leads; create policy r on public.leads for select to authenticated using (app.member());
+drop policy if exists i on public.leads; create policy i on public.leads for insert to authenticated with check (app.member());
+drop policy if exists u on public.leads; create policy u on public.leads for update to authenticated using (app.member()) with check (app.member());
+drop policy if exists d on public.leads; create policy d on public.leads for delete to authenticated using (app.mgr());
+drop trigger if exists audit on public.leads;
+create trigger audit after update or delete on public.leads for each row execute function app.audit();
+
+-- លេខទូរស័ព្ទ ឬ Telegram ដដែល ទោះសរសេរមានចន្លោះ
+create or replace function app.ckey(t text) returns text language sql immutable set search_path='' as
+$$select case when length(k)>5 then k end from (select lower(regexp_replace(coalesce(t,''),'[\s().-]','','g')) k) z$$;
+create or replace function app.lead_fix() returns trigger language plpgsql security definer set search_path='' as $$
+begin
+  if new.status='open' then new.done_on:=null; new.why:=''; new.invoice_id:=null; new.next_on:=coalesce(new.next_on,app.today()+3);
+  else
+    new.next_on:=null;
+    if tg_op='INSERT' or old.status is distinct from new.status then new.done_on:=app.today(); end if;
+  end if;
+  if new.invoice_id is not null and new.customer_id is null then select customer_id into new.customer_id from public.invoices where id=new.invoice_id; end if;
+  if new.customer_id is null and app.ckey(new.contact) is not null then
+    select id into new.customer_id from public.customers where app.ckey(contact)=app.ckey(new.contact) order by created_at limit 1; end if;
+  return new;
+end$$;
+drop trigger if exists lead_fix on public.leads;
+create trigger lead_fix before insert or update on public.leads for each row execute function app.lead_fix();
+-- មិនទិញ = សម្រង់តម្លៃដែលនៅចាំ ត្រូវបិទដែរ
+create or replace function app.lead_lost() returns trigger language plpgsql security definer set search_path='' as $$
+begin
+  if new.status='lost' and old.status='open' and new.quote_id is not null then update public.quotes set status='rejected' where id=new.quote_id and status='open'; end if;
+  return null;
+end$$;
+drop trigger if exists lead_lost on public.leads;
+create trigger lead_lost after update of status on public.leads for each row execute function app.lead_lost();
+-- សម្រង់តម្លៃថ្មី = ភ្ញៀវត្រូវតាមដាន (ភ្ជាប់ទៅភ្ញៀវដែលមានស្រាប់ បើជាមនុស្សតែមួយ)
+create or replace function app.lead_quote() returns trigger language plpgsql security definer set search_path='' as $$
+declare l uuid; s text;
+begin
+  if tg_op='UPDATE' then
+    if new.status is distinct from old.status and new.status<>'open' then
+      update public.leads set status=case new.status when 'accepted' then 'won' else 'lost' end,why=case new.status when 'accepted' then '' else 'បដិសេធសម្រង់តម្លៃ' end,invoice_id=new.invoice_id
+        where quote_id=new.id and status='open'; end if;
+    return null;
+  end if;
+  if new.status<>'open' then return null; end if;
+  select left(string_agg(distinct coalesce(nullif(i->>'service',''),i->>'name'),', '),300) into s from jsonb_array_elements(new.items) i;
+  select id into l from public.leads where status='open' and (customer_id=new.customer_id or app.ckey(contact)=app.ckey(new.contact)
+    or (contact='' and lower(btrim(name))=lower(btrim(new.name)))) order by created_at desc limit 1;
+  if l is not null then update public.leads set quote_id=new.id,service=coalesce(s,service),price=new.total where id=l;
+  else insert into public.leads(name,contact,source,service,price,next_on,customer_id,quote_id,staff_id,created_by)
+    values(left(new.name,120),left(new.contact,120),left(new.source,120),coalesce(s,''),new.total,app.today()+3,new.customer_id,new.id,
+      (select id from public.profiles where id=new.created_by),(select id from public.profiles where id=new.created_by)); end if;
+  return null;
+end$$;
+drop trigger if exists lead_quote on public.quotes;
+create trigger lead_quote after insert or update on public.quotes for each row execute function app.lead_quote();
+-- លក់សេវាដែលភ្ញៀវធ្លាប់សួរ = ទិញហើយ
+create or replace function app.lead_sold() returns trigger language plpgsql security definer set search_path='' as $$
+begin
+  update public.leads l set status='won',invoice_id=new.invoice_id,customer_id=new.customer_id
+    where l.status='open' and (l.service='' or l.service=new.service)
+      and (l.customer_id=new.customer_id or app.ckey(l.contact)=(select app.ckey(c.contact) from public.customers c where c.id=new.customer_id));
+  return null;
+end$$;
+drop trigger if exists lead_sold on public.jobs;
+create trigger lead_sold after insert on public.jobs for each row execute function app.lead_sold();
+revoke all on function app.lead_fix(),app.lead_lost(),app.lead_quote(),app.lead_sold() from public,anon,authenticated;
+
+create or replace function public.counts() returns jsonb language plpgsql stable security invoker set search_path='' as $$
+begin
+  return (select jsonb_build_object('open',count(*) filter(where status not in('done','cancel')),'late',count(*) filter(where why='late'),'owe',coalesce(sum(balance),0),'follow',count(why),'today',count(*) filter(where why='today'),
+    'sales_today',coalesce(sum(price) filter(where date=app.today() and status<>'cancel'),0),'inv_today',count(distinct invoice_id) filter(where date=app.today() and status<>'cancel'),
+    'received_today',(select coalesce(sum(amount),0) from public.payments where date=app.today()),
+    'status',jsonb_build_object('new',count(*) filter(where status='new'),'doing',count(*) filter(where status='doing'),'wait',count(*) filter(where status='wait')),
+    'subs_due',(select count(*) from public.subs where active and next_on<=app.today()+3),
+    'leads',(select count(*) from public.leads where status='open' and next_on<=app.today()),
+    'stock',(select count(*) from public.stock_v where not sold)) from public.jobs_v);
+end$$;
+create or replace function app.daily() returns void language plpgsql security definer set search_path='' as $$
+declare m text; k int; m2 text; k2 int; m3 text; k3 int;
+begin
+  select count(*),string_agg(line,E'\n') into k,m from (
+    select format('%s %s: %s, %s%s',case when j.due<app.today() then '🔴 ហួសកំណត់' else '🟡 ថ្ងៃនេះ' end,j.no,c.name,j.service,coalesce(' ('||p.name||')','')) line
+    from public.jobs j join public.customers c on c.id=j.customer_id left join public.profiles p on p.id=j.staff_id
+    where j.status in ('new','doing','wait') and j.due<=app.today() order by j.due limit 30) z;
+  if k>0 then perform app.tg('📋 ការងារត្រូវតាមដាន '||to_char(app.today(),'DD/MM/YYYY')||E'\n'||m); end if;
+  select count(*),string_agg(format('%s: %s, %s (%s)',to_char(s.next_on,'DD/MM'),c.name,s.service,app.usd(s.price)),E'\n' order by s.next_on) into k2,m2
+    from public.subs s join public.customers c on c.id=s.customer_id where s.active and s.next_on<=app.today()+3;
+  if k2>0 then perform app.tg(E'🔁 សេវាប្រចាំខែដល់ថ្ងៃ\n'||m2); end if;
+  select count(*),string_agg(line,E'\n') into k3,m3 from (
+    select concat_ws(', ',l.name,nullif(l.contact,''),nullif(l.service,''),app.usd(l.price))||coalesce(' ('||p.name||')','') line
+    from public.leads l left join public.profiles p on p.id=l.staff_id where l.status='open' and l.next_on<=app.today() order by l.next_on limit 30) z;
+  if k3>0 then perform app.tg(E'💬 ភ្ញៀវសួរតម្លៃ ត្រូវឆាតទៅវិញថ្ងៃនេះ\n'||m3); end if;
+end$$;
+notify pgrst,'reload schema';
 notify pgrst,'reload schema';
