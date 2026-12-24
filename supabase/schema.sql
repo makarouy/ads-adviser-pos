@@ -1780,4 +1780,29 @@ begin
   return r;
 end$$;
 notify pgrst,'reload schema';
+
+-- រូបអ្នកណែនាំ៖ នៅក្នុង photos ដដែល។ មើលបានអ្នកមានគណនី ដាក់បានតែអ្នកគ្រប់គ្រង
+alter table public.photos add column if not exists ref_id uuid references public.referrers(id) on delete cascade;
+create unique index if not exists photos_ref on public.photos(ref_id);
+alter table public.photos drop constraint if exists photos_check;
+alter table public.photos drop constraint if exists photos_one;
+alter table public.photos add constraint photos_one check(num_nonnulls(customer_id,profile_id,ref_id)=1);
+create or replace function public.set_photo(p_kind text,p_id uuid,p_img text) returns void language plpgsql security definer set search_path='' as $$
+begin
+  if not coalesce(app.member(),false) or p_kind is null or p_kind not in('customer','staff','ref') then raise exception 'គ្មានសិទ្ធិ'; end if;
+  if p_kind='staff' and p_id is distinct from auth.uid() and not coalesce(app.can_pay(p_id),false) then raise exception 'គ្មានសិទ្ធិ'; end if;
+  if p_kind='ref' and not coalesce(app.mgr(),false) then raise exception 'គ្មានសិទ្ធិ'; end if;
+  if p_img is null then
+    delete from public.photos where case p_kind when 'customer' then customer_id when 'ref' then ref_id else profile_id end=p_id;
+  elsif p_kind='customer' then
+    insert into public.photos(customer_id,img,created_by) values(p_id,p_img,auth.uid()) on conflict(customer_id) do update set img=excluded.img,created_by=excluded.created_by,updated_at=now();
+  elsif p_kind='ref' then
+    insert into public.photos(ref_id,img,created_by) values(p_id,p_img,auth.uid()) on conflict(ref_id) do update set img=excluded.img,created_by=excluded.created_by,updated_at=now();
+  else
+    insert into public.photos(profile_id,img,created_by) values(p_id,p_img,auth.uid()) on conflict(profile_id) do update set img=excluded.img,created_by=excluded.created_by,updated_at=now();
+  end if;
+end$$;
+revoke all on function public.set_photo(text,uuid,text) from public,anon;
+grant execute on function public.set_photo(text,uuid,text) to authenticated;
+notify pgrst,'reload schema';
 notify pgrst,'reload schema';
