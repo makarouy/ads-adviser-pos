@@ -1732,4 +1732,52 @@ begin
   if k3>0 then perform app.tg(E'💬 ភ្ញៀវសួរតម្លៃ ត្រូវឆាតទៅវិញថ្ងៃនេះ\n'||m3); end if;
 end$$;
 notify pgrst,'reload schema';
+
+-- ---------- កំណែ 11.5៖ រូបផេករបស់អតិថិជន ----------
+create table if not exists public.page_photos(
+  id uuid primary key default gen_random_uuid(),
+  customer_id uuid not null references public.customers(id) on delete cascade,
+  page text not null check(btrim(page)<>'' and length(page)<=120),
+  img text not null check(length(img)<=200000 and img ~ '^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$'),
+  created_by uuid references public.profiles(id) on delete set null, updated_at timestamptz not null default now(),
+  unique(customer_id,page));
+create index if not exists page_photos_by on public.page_photos(created_by);
+alter table public.page_photos enable row level security;
+revoke all on public.page_photos from anon,authenticated;
+drop policy if exists r on public.page_photos;
+create policy r on public.page_photos for select to authenticated using (app.member());
+grant select on public.page_photos to authenticated;
+-- p_pages = ផេកទាំងអស់របស់អតិថិជន [{n:ឈ្មោះ, o:ឈ្មោះចាស់, img:រូបថ្មី ឬ null}]។ គ្មាន img = រក្សារូបចាស់។ ផេកដែលគ្មានក្នុងបញ្ជី រូបត្រូវលុប
+create or replace function public.set_page_photos(p_customer uuid,p_pages jsonb) returns void language plpgsql security definer set search_path='' as $$
+declare old jsonb;
+begin
+  if not coalesce(app.member(),false) then raise exception 'គ្មានសិទ្ធិ'; end if;
+  if p_pages is null or jsonb_typeof(p_pages)<>'array' or jsonb_array_length(p_pages)>25 then raise exception 'ទិន្នន័យមិនត្រឹមត្រូវ'; end if;
+  perform 1 from public.customers where id=p_customer for update;
+  if not found then raise exception 'រកអតិថិជនមិនឃើញ'; end if;
+  select coalesce(jsonb_object_agg(page,img),'{}') into old from public.page_photos where customer_id=p_customer;
+  delete from public.page_photos where customer_id=p_customer;
+  insert into public.page_photos(customer_id,page,img,created_by)
+    select p_customer,z.n,z.img,auth.uid() from (select btrim(x->>'n') n,case when x ? 'img' then x->>'img' else old->>(x->>'o') end img from jsonb_array_elements(p_pages) x) z where z.img is not null;
+end$$;
+revoke all on function public.set_page_photos(uuid,jsonb) from public,anon;
+grant execute on function public.set_page_photos(uuid,jsonb) to authenticated;
+-- រូបធំ៖ Backup យកម្តង 8
+create or replace function public.backup_part(p_ticket text,p_table text default null,p_from int default 0) returns jsonb language plpgsql stable security definer set search_path='' as $$
+declare r jsonb; k text; n int;
+begin
+  if app.backup_ok(p_ticket) is null then raise exception 'no'; end if;
+  if p_table is null then
+    select jsonb_build_object('tables',(select jsonb_agg(c.relname order by c.relname) from pg_catalog.pg_class c where c.relnamespace='public'::regnamespace and c.relkind='r' and c.relname<>'backup_log'),
+      'seq',(select jsonb_object_agg(s.sequencename,s.last_value) from pg_catalog.pg_sequences s where s.schemaname='app')) into r;
+    return r;
+  end if;
+  select a.attname into k from pg_catalog.pg_class c join pg_catalog.pg_index i on i.indrelid=c.oid and i.indisprimary join pg_catalog.pg_attribute a on a.attrelid=c.oid and a.attnum=i.indkey[0]
+    where c.relnamespace='public'::regnamespace and c.relkind='r' and c.relname=p_table and p_table<>'backup_log';
+  if k is null then raise exception 'no'; end if;
+  n:=case when p_table in('job_files','photos','page_photos') then 8 else 500 end;
+  execute format('select jsonb_build_object(''size'',$2,''rows'',coalesce(jsonb_agg(to_jsonb(x)-''track'' order by x.%1$I),''[]'')) from (select * from public.%2$I order by %1$I offset $1 limit $2) x',k,p_table) into r using greatest(coalesce(p_from,0),0),n;
+  return r;
+end$$;
+notify pgrst,'reload schema';
 notify pgrst,'reload schema';
