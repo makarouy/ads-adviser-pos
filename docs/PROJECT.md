@@ -1,10 +1,11 @@
 # Ads Adviser POS: សង្ខេបគម្រោង
 
-កំណែ 11.6, 22/12/2026
+កំណែ 11.7, 22/12/2026
 
 ## ស្ថានភាព
 - រួច៖ វេបសាយ (PWA), កម្មវិធី Windows, ទំព័រសាកល្បងក្នុង Claude
 - មិនទាន់៖ ភ្ជាប់ Supabase, Netlify និង Telegram ពិត, សាកលើ Windows ពិត, កម្មវិធី Mac (រង់ចាំម្ចាស់អនុញ្ញាតចុះហត្ថលេខា)
+- ថ្មីក្នុង 11.7៖ ថ្ងៃទទួលសេវាពីអតិថិជន (jobs.details.recv; rcF, rcOk, rcTxt)
 - ថ្មីក្នុង 11.6៖ Theme adstools ជា Theme ដើម (PAL.tools និង TLS ក្នុង theme.js; tlSide, tlDash; ផ្ទាំងសង្ខេបថ្មីប្រើតែពេលជ្រើស Theme នេះ)
 - ថ្មីក្នុង 11.6៖ Theme adstools ជា Theme ដើម (PAL.tools និង TLS ក្នុង theme.js; tlSide, tlDash; ផ្ទាំងសង្ខេបថ្មីប្រើតែពេលជ្រើស Theme នេះ)
 - ថ្មីក្នុង 11.6៖ Theme adstools ជា Theme ដើម (PAL.tools និង TLS ក្នុង theme.js; tlSide, tlDash; ផ្ទាំងសង្ខេបថ្មីប្រើតែពេលជ្រើស Theme នេះ)

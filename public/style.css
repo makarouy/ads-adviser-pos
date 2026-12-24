@@ -766,3 +766,6 @@ label:has(>.dpi),.dpw{position:relative}.dpb{display:flex;align-items:center;jus
 @media screen{.tls .tlw :is(.yg,.yb){height:130px}.tls .tlw .yc{height:auto}[data-pal=tools] #app>.panel+.grid{margin-top:14px}}
 @media screen{[data-pal=tools][data-mode=dark] main .ava:not(.nbi *),[data-pal=tools][data-mode=dark] #dlg .ava:not(.nbi *){background:var(--hi)}}
 @media screen and (min-width:1200px){.tlo{width:146px;height:146px}}
+
+/* 11.7 */
+.rcv{display:block}.fpr{margin:12px 0}.rcm{display:none}@media(max-width:700px){.rcm{display:block}}
