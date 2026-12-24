@@ -1,10 +1,11 @@
 # Ads Adviser POS: សង្ខេបគម្រោង
 
-កំណែ 11.3, 22/12/2026
+កំណែ 11.4, 22/12/2026
 
 ## ស្ថានភាព
 - រួច៖ វេបសាយ (PWA), កម្មវិធី Windows, ទំព័រសាកល្បងក្នុង Claude
 - មិនទាន់៖ ភ្ជាប់ Supabase, Netlify និង Telegram ពិត, សាកលើ Windows ពិត, កម្មវិធី Mac (រង់ចាំម្ចាស់អនុញ្ញាតចុះហត្ថលេខា)
+- ថ្មីក្នុង 11.4៖ តំណទំនាក់ទំនងច្រើន (customers.info.links; info.link = តំណទី 1 សម្រាប់ទិន្នន័យចាស់; CLK, clUrl, clOf, clBtns)។ មិនប្តូរ database ទេ
 - ថ្មីក្នុង 11.3៖ ភ្ញៀវសួរតម្លៃ (table leads, VIEW.lead, openLd, ldSell; counts().leads; trigger lead_fix, lead_lost លើ leads, lead_quote លើ quotes, lead_sold លើ jobs; សារ pr6 ក្នុងសារស្រាប់; app.daily ផ្ញើ Telegram)
 - ថ្មីក្នុង 11.2៖ Backup ស្វ័យប្រវត្តិ៖ pg_cron ads-adviser-backup → app.backup_start (សំបុត្រប្រើម្តង 10 នាទី) → public/backup.php → rpc backup_part, backup_done; តារាង backup_log; ស្តារដោយ supabase/restore.sql (សាកពេញលេញក្នុង database សាកល្បង)
 - ថ្មីក្នុង 11.1៖ រូប Profile (table photos, rpc set_photo; ava(ឈ្មោះ, "c:id" ឬ "p:id") បង្ហាញរូប, phBtn សម្រាប់ដាក់រូប)
