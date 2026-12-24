@@ -1418,6 +1418,34 @@ async function cpSave(id,L,old){if(!L.some(x=>'img' in x||x.o&&x.o!==x.n)&&old.e
 const cpBad=()=>toast('អតិថិជនរក្សាទុករួចហើយ ប៉ុន្តែរូបផេកមិនបានរក្សាទុក');
 document.addEventListener('click',e=>{const b=e.target.closest('[data-cpi],[data-cpd]');if(!b)return;const r=b.closest('.cpr,.rfph');if(b.dataset.cpd)cpSet(r,null);else cpPick(r)});
 
+/* ===== 11.6 Theme adstools៖ ម៉ឺនុយ និងផ្ទាំងសង្ខេប តាមរចនាបថ tools.adsadviser.com ===== */
+const tlOn=()=>TH.p==='tools',tlMq=matchMedia('(min-width:901px)');
+$('#lang').insertAdjacentHTML('afterend','<button id="tmd" class="icb" data-a="tmode" aria-label="ប្តូរភ្លឺ ឬងងឹត"></button>');
+$('#nav').insertAdjacentHTML('afterend','<button type="button" id="sme" data-a="mepf" aria-label="Profile របស់ខ្ញុំ"></button>');
+ACT.tmode=()=>{setT({mode:isDark(TH)?'light':'dark'});reTheme()};
+ACT.mepf=async()=>{S.pfm=S.ym;S.pt='sum';await openStaff(S.me.id)};
+let tlPal=TH.p;
+/* ប៊ូតុង + បង្កើតថ្មី មានតែមួយ៖ ផ្លាស់ទៅលើម៉ឺនុយ ពេលប្រើ Theme នេះលើអេក្រង់ធំ */
+function tlSide(){const b=$('#plus'),up=tlOn()&&tlMq.matches;if(up){if(b.parentNode.id!=='side')$('#nav').before(b)}else if(b.parentNode.id==='side')$('header .sp').after(b);
+  $('#tmd').innerHTML=ic(isDark(TH)?'<path d="M20 14.500A8 8 0 0 1 9.500 4 8 8 0 1 0 20 14.500z"/>':'<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M18.400 5.600 17 7M7 17l-1.400 1.400"/>');
+  if(!S.me)return;$('#sme').innerHTML=`${ava(S.me.name,'p:'+S.me.id)}<b data-notr>${esc(S.me.name)}</b><small>${ROLE[S.me.role]}</small>`;
+  if(tlPal!==TH.p){tlPal=TH.p;if(S.page==='dash')render(true)}}
+tlMq.addEventListener('change',tlSide);
+const tlRing=(p,c)=>{const C=2*Math.PI*40;return`<svg class="tlo" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="40"/><circle cx="50" cy="50" r="40" class="${c}" stroke-dasharray="${Math.min(100,p)/100*C} ${C}"/><text x="50" y="50">${p}%</text></svg>`};
+async function tlDash({c,rev,goal,mi,DJ,dt,qk,kp,follow,pipe,sales,recent}){
+  const A=addDay(today(),-6),W=Array.from({length:7},()=>[0,0]),[R7,FL,TD]=await Promise.all([ok(sb.from('jobs_v').select('date,price,status').gte('date',A).lt('date',addDay(today(),1)).limit(1000)),dayFlow(c,qk),todo(c)]);R7.forEach(j=>{const x=W[Math.round((Date.parse(j.date)-Date.parse(A))/864e5)];if(x&&j.status!=='cancel'){x[0]+=+j.price;x[1]++}});
+  const wd=i=>(LANG==='en'?['S','M','T','W','T','F','S']:['អា','ច','អ','ពុ','ព្រ','សុ','ស'])[new Date(addDay(A,i)+'T00:00Z').getUTCDay()];
+  const J=DJ.filter(j=>j.status!=='cancel'),dn=J.filter(j=>j.status==='done').length,p1=goal?Math.round(rev/goal*100):0,p2=J.length?Math.round(dn/J.length*100):0,go2=ic('<path d="M7 17 17 7M9 7h8v8"/>');
+  const rows=[['wal','លក់ថ្ងៃនេះ',usd(c.sales_today)],['inv','ចំនួនវិក្កយបត្រ',c.inv_today],['pos','បានទទួលប្រាក់',usd(c.received_today)],['exp','អតិថិជននៅខ្វះ',usd(c.owe),+c.owe],['stock','ផេកក្នុងស្តុក',c.stock]];
+  return`<div class="head"><div><h1>សួស្តី ${esc(S.me?.name)}</h1><p class="sub">${dt}, ${dmy(today())}</p></div><div class="sp"></div>${drBtn()}</div>${drBar()}
+  <div class="tlb"><div class="tlm"><section class="kpis" aria-label="ខែ">${kp}</section><div class="tlr">
+   <button type="button" class="tlg on" data-a="goal"><span><b>គោលដៅ ${mo(mi)}</b>${goal?`<small class="num">${rev>=goal?`លើសគោលដៅ ${usd(rev-goal)}`:`${usd(rev)} ក្នុងចំណោម ${usd(goal)}`}</small>`:'<small>ដាក់គោលដៅចំណូលប្រចាំខែ</small>'}</span>${tlRing(p1,'a')}<i>${go2}</i></button>
+   <button type="button" class="tlg" data-go="jobs"><span><b>ការងាររួចរាល់</b><small class="num">${dn} ក្នុងចំណោម ${J.length}</small></span>${tlRing(p2,'b')}<i>${go2}</i></button></div></div>
+  <aside class="tls"><h2>ថ្ងៃនេះ</h2><ul>${rows.map(x=>`<li><i>${ICON[x[0]]||ICON.jobs}</i><span>${x[1]}</span><b class="num${x[3]?' red':''}">${x[2]}</b></li>`).join('')}</ul><h2>7 ថ្ងៃចុងក្រោយ</h2><div class="tlw">${dayChart(W,-1,A).replace(/<div class="yx"[\s\S]*$/,`<div class="yx" aria-hidden="true" data-notr>${W.map((_,i)=>`<span class="${i===6?'on':''}">${wd(i)}</span>`).join('')}</div></div>`)}</div></aside></div>
+  ${FL}${TD}
+  <div class="grid g21">${follow}${pipe}</div><div class="grid g21">${sales}${recent}</div>`}
+tlSide();
+
 boot();
 
 /* ===== 10.9៖ វិក្កយបត្រតាមប្រភេទសេវា និងគំរូលក្ខខណ្ឌ =====

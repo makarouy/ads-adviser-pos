@@ -1,10 +1,16 @@
 # Ads Adviser POS: សង្ខេបគម្រោង
 
-កំណែ 11.5, 22/12/2026
+កំណែ 11.6, 22/12/2026
 
 ## ស្ថានភាព
 - រួច៖ វេបសាយ (PWA), កម្មវិធី Windows, ទំព័រសាកល្បងក្នុង Claude
 - មិនទាន់៖ ភ្ជាប់ Supabase, Netlify និង Telegram ពិត, សាកលើ Windows ពិត, កម្មវិធី Mac (រង់ចាំម្ចាស់អនុញ្ញាតចុះហត្ថលេខា)
+- ថ្មីក្នុង 11.6៖ Theme adstools ជា Theme ដើម (PAL.tools និង TLS ក្នុង theme.js; tlSide, tlDash; ផ្ទាំងសង្ខេបថ្មីប្រើតែពេលជ្រើស Theme នេះ)
+- ថ្មីក្នុង 11.6៖ Theme adstools ជា Theme ដើម (PAL.tools និង TLS ក្នុង theme.js; tlSide, tlDash; ផ្ទាំងសង្ខេបថ្មីប្រើតែពេលជ្រើស Theme នេះ)
+- ថ្មីក្នុង 11.6៖ Theme adstools ជា Theme ដើម (PAL.tools និង TLS ក្នុង theme.js; tlSide, tlDash; ផ្ទាំងសង្ខេបថ្មីប្រើតែពេលជ្រើស Theme នេះ)
+- ថ្មីក្នុង 11.6៖ Theme adstools ជា Theme ដើម (PAL.tools និង TLS ក្នុង theme.js; tlSide, tlDash; ផ្ទាំងសង្ខេបថ្មីប្រើតែពេលជ្រើស Theme នេះ)
+- ថ្មីក្នុង 11.6៖ Theme adstools ជា Theme ដើម (PAL.tools និង TLS ក្នុង theme.js; tlSide, tlDash; ផ្ទាំងសង្ខេបថ្មីប្រើតែពេលជ្រើស Theme នេះ)
+- ថ្មីក្នុង 11.6៖ Theme adstools ជា Theme ដើម (PAL.tools និង TLS ក្នុង theme.js; tlSide, tlDash; ផ្ទាំងសង្ខេបថ្មីប្រើតែពេលជ្រើស Theme នេះ)
 - ថ្មីក្នុង 11.5៖ រូបផេក (table page_photos តាម customer_id + ឈ្មោះផេក, rpc set_page_photos ប្តូរទាំងអស់ក្នុងពេលតែមួយ ការប្តូរឈ្មោះផេករក្សារូប; cpRow, cpSave, key រូប g:id|ឈ្មោះ), រូបអ្នកណែនាំ (photos.ref_id, set_photo kind ref, key r:id)
 - ថ្មីក្នុង 11.4៖ តំណទំនាក់ទំនងច្រើន (customers.info.links; info.link = តំណទី 1 សម្រាប់ទិន្នន័យចាស់; CLK, clUrl, clOf, clBtns)។ មិនប្តូរ database ទេ
 - ថ្មីក្នុង 11.3៖ ភ្ញៀវសួរតម្លៃ (table leads, VIEW.lead, openLd, ldSell; counts().leads; trigger lead_fix, lead_lost លើ leads, lead_quote លើ quotes, lead_sold លើ jobs; សារ pr6 ក្នុងសារស្រាប់; app.daily ផ្ញើ Telegram)
